@@ -8,6 +8,7 @@ import java.util.Scanner;
  * <p>解析器取输入行的前两个词：第一个词作为命令词，第二个词作为附加参数，
  * 其余词被忽略。第一个词必须属于 {@link CommandWords} 维护的合法命令，
  * 否则生成未知命令。
+ * 除了解析游戏命令，本类还通过 {@link #readLine()} 为传送选择等交互提供原始输入。
  *
  * @see Command
  * @see CommandWords
@@ -71,6 +72,19 @@ public class Parser
             // 第一个词为空或不在合法命令中：命令词置为 null，表示未知命令
             return new Command(null, word2);
         }
+    }
+
+    /**
+     * 读取用户输入的下一行原始文本，供传送选择等额外交互流程使用。
+     *
+     * <p>该方法不输出提示符，也不拆分或校验命令词，返回内容可能为空行。
+     *
+     * @return 用户输入的一整行文本（不含行结束符）
+     */
+    public String readLine()
+    {
+        // 与 getCommand() 共用同一个扫描器，避免多个扫描器争抢标准输入
+        return reader.nextLine();
     }
 
     /**

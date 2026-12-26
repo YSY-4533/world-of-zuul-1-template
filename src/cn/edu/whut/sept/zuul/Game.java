@@ -1,5 +1,9 @@
 package cn.edu.whut.sept.zuul;
 
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+
 /**
  * “World of Zuul”文本冒险游戏的主控类。
  *
@@ -18,10 +22,19 @@ public class Game
     /** 负责读取用户输入并生成命令的解析器。 */
     private Parser parser;
 
+    /** 可传送的目标房间，键为房间名称，映射顺序决定传送菜单的编号顺序。 */
+    private final Map<String, Room> teleportDestinations = new LinkedHashMap<>();
+
+    /** 传送房间；玩家进入后通过传送菜单选择目的地。 */
+    private Room portal;
+
     /** 玩家当前所在的房间，初始位置为地图入口 {@code outside}。 */
     private Room currentRoom;
 
-    /** 玩家上一次成功移动前所在的房间；没有可回退的房间时为 {@code null}。 */
+    /**
+     * 供 {@code back} 返回的房间。通过出口移动（包括进入 portal）时记录出发房间，
+     * 传送到目的地时保留该记录；没有可回退的房间时为 {@code null}。
+     */
     private Room previousRoom;
 
     /**
@@ -36,15 +49,17 @@ public class Game
     }
 
     /**
-     * 创建游戏中的五个房间，并为它们设置相互连通的出口。
+     * 创建游戏中的六个房间，并为它们设置出口及传送关系。
      *
-     * <p>地图连接关系为：{@code outside} 与 {@code theater}、{@code pub}、
-     * {@code lab} 相连，{@code lab} 又与 {@code office} 相连。
+     * <p>普通房间连接关系为：{@code outside} 与 {@code theater}、{@code pub}、
+     * {@code lab} 相连，{@code lab} 又与 {@code office} 相连；{@code lab} 向西可进入
+     * 传送房间 {@code portal}。同时按菜单顺序登记除 {@code portal} 本身外的所有房间，
+     * 作为传送目的地。
      * 玩家的初始房间为 {@code outside}。
      */
     private void createRooms()
     {
-        // 声明五个房间的局部引用
+        // 声明五个普通房间的局部引用；传送房间 portal 由同名字段保存
         Room outside, theater, pub, lab, office;
 
         // 创建房间并设置各自的文字描述
@@ -53,6 +68,14 @@ public class Game
         pub = new Room("in the campus pub");
         lab = new Room("in a computing lab");
         office = new Room("in the computing admin office");
+        portal = new Room("a portal");
+
+        // 登记玩家可选择的传送目的地，顺序即传送菜单中显示的编号顺序
+        teleportDestinations.put("outside", outside);
+        teleportDestinations.put("theater", theater);
+        teleportDestinations.put("pub", pub);
+        teleportDestinations.put("lab", lab);
+        teleportDestinations.put("office", office);
 
         // outside 有三个出口，分别通向 east、south 和 west 方向的房间
         outside.setExit("east", theater);
@@ -65,9 +88,10 @@ public class Game
         // pub 只能向东返回 outside
         pub.setExit("east", outside);
 
-        // lab 可向北返回 outside，也可向东进入 office
+        // lab 可向北返回 outside，也可向东进入 office，还可向西进入 portal
         lab.setExit("north", outside);
         lab.setExit("east", office);
+        lab.setExit("west", portal);
 
         // office 只能向西返回 lab
         office.setExit("west", lab);
@@ -118,7 +142,7 @@ public class Game
      */
     private boolean processCommand(Command command)
     {
-        // 默认继续游戏，只有 quit 命令可能把该标志改为 true
+        // 默认继续游戏；quit 命令或传送菜单中的 quit 选择会把该标志改为 true
         boolean wantToQuit = false;
 
         // 命令词为 null 表示无法识别输入：提示后继续游戏
@@ -136,8 +160,8 @@ public class Game
                 break;
             }
             case "go":{
-                // 尝试沿命令中的方向移动到相邻房间
-                goRoom(command);
+                // 尝试沿命令中的方向移动；在 portal 中选择退出时也会请求结束游戏
+                wantToQuit = goRoom(command);
                 break;
             }
             case "back":{
@@ -188,16 +212,18 @@ public class Game
      * 处理 {@code go} 命令，尝试沿指定方向进入相邻房间。
      *
      * <p>如果未提供方向，或者当前房间在该方向上没有出口，则打印提示信息且位置不变；
-     * 移动成功后更新当前房间并显示新房间的描述和出口。
+     * 移动成功后更新当前房间并显示新房间的描述和出口。进入传送房间 {@code portal} 时，
+     * 立即显示传送菜单，等待玩家选择目的地、返回或退出。
      *
      * @param command 带有方向参数的 {@code go} 命令
+     * @return 玩家在传送菜单中选择退出时返回 {@code true}，否则返回 {@code false}
      */
-    private void goRoom(Command command)
+    private boolean goRoom(Command command)
     {
         // 若 go 后没有方向词，就无法确定目的地
         if(!command.hasSecondWord()) {
             System.out.println("Go where?");
-            return;
+            return false;
         }
 
         // 第二个词表示要尝试的出口方向
@@ -215,6 +241,100 @@ public class Game
             previousRoom = currentRoom;
             currentRoom = nextRoom;
             System.out.println(currentRoom.getLongDescription());
+
+            // 进入 portal 后立即进入选择流程，直到完成传送、返回或退出
+            if (currentRoom == portal) {
+                return chooseTeleportDestination();
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 在传送房间中显示目的地菜单，并根据玩家输入完成传送或取消。
+     *
+     * <p>玩家可以输入从 1 开始的编号或房间名选择目的地，输入不区分大小写；
+     * 无效输入会重新显示菜单。输入 {@code back} 返回进入 portal 前的房间，
+     * 输入 {@code quit} 请求结束游戏。目的地不包括当前的 {@code portal} 本身。
+     *
+     * @return 玩家输入 {@code quit} 时返回 {@code true}，否则返回 {@code false}
+     */
+    private boolean chooseTeleportDestination()
+    {
+        while (true) {
+            // 每次选择都重新显示编号和用法，保证每次提示与当前可选目的地一致
+            System.out.println();
+            System.out.println("Choose a teleport destination:");
+            int number = 1;
+            for (String roomName : teleportDestinations.keySet()) {
+                System.out.println("  " + number + ". " + roomName);
+                number++;
+            }
+            System.out.println("Enter a number or room name, or type 'back' to return, or 'quit' to quit.");
+            System.out.print("> ");
+
+            // 使用解析器的同一输入源，读取完整一行作为传送选择
+            String choice = parser.readLine().trim();
+
+            // back 放弃传送并退出 portal，回到进入 portal 前所在的房间
+            if (choice.equalsIgnoreCase("back")) {
+                if (!returnToPreviousRoom()) {
+                    continue;
+                }
+                return false;
+            }
+
+            // quit 将退出请求通过返回值逐层交给 play() 的主循环
+            if (choice.equalsIgnoreCase("quit")) {
+                return true;
+            }
+
+            Room destination = findTeleportDestination(choice);
+            if (destination == null) {
+                // 无效输入不改变位置，重新提示并等待玩家选择
+                System.out.println("Unknown destination. Please choose again.");
+                continue;
+            }
+
+            // 传送不属于普通 go 移动，保留进入 portal 前的回退记录；
+            // 若目的地正是该记录中的房间，玩家已回到那里，记录不再有回退意义
+            if (destination == previousRoom) {
+                previousRoom = null;
+            }
+            currentRoom = destination;
+            System.out.println("You teleport through the portal.");
+            System.out.println(currentRoom.getLongDescription());
+            return false;
+        }
+    }
+
+    /**
+     * 根据玩家输入的菜单编号或房间名称查找传送目的地。
+     *
+     * @param choice 去掉首尾空白后的玩家输入
+     * @return 匹配的房间；输入为空、编号无效或名称不存在时返回 {@code null}
+     */
+    private Room findTeleportDestination(String choice)
+    {
+        if (choice.isEmpty()) {
+            return null;
+        }
+
+        // 输入能解析为整数时，按菜单中从 1 开始的编号查找
+        try {
+            int number = Integer.parseInt(choice);
+            int currentNumber = 1;
+            for (Room room : teleportDestinations.values()) {
+                if (currentNumber == number) {
+                    return room;
+                }
+                currentNumber++;
+            }
+            return null;
+        }
+        catch (NumberFormatException e) {
+            // 非数字输入按房间名称查找，并忽略大小写
+            return teleportDestinations.get(choice.toLowerCase(Locale.ROOT));
         }
     }
 
@@ -235,16 +355,31 @@ public class Game
             return;
         }
 
+        // 尝试回到记录中的房间；没有记录时会输出提示并保持位置
+        returnToPreviousRoom();
+    }
+
+    /**
+     * 返回到 {@code previousRoom} 记录的房间，并在成功后清除该记录。
+     *
+     * <p>该辅助方法只负责执行回退，供普通 {@code back} 命令和传送菜单中的
+     * {@code back} 选项共用。没有可返回的房间时输出提示并返回 {@code false}。
+     *
+     * @return 成功返回上一个房间时返回 {@code true}，否则返回 {@code false}
+     */
+    private boolean returnToPreviousRoom()
+    {
         // 从未成功移动或已使用过回退时，不存在可返回的上一个房间
         if (previousRoom == null) {
             System.out.println("There is no room to go back to.");
-            return;
+            return false;
         }
 
         // 恢复移动前所在的房间，并清除记录，限定为基础版的单步回退
         currentRoom = previousRoom;
         previousRoom = null;
         System.out.println(currentRoom.getLongDescription());
+        return true;
     }
 
     /**

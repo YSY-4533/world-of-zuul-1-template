@@ -1,7 +1,8 @@
 package cn.edu.whut.sept.zuul;
 
-import java.util.Set;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.Set;
 
 /**
  * 表示游戏中的一个房间。
@@ -94,5 +95,18 @@ public class Room
         // 从出口映射中查找目标房间，找不到时返回 null
         return exits.get(direction);
     }
-}
 
+    /**
+     * 返回当前房间所有出口方向的只读集合。
+     *
+     * <p>该视图不创建副本，修改房间出口后集合内容会同步变化，
+     * 但调用方不能通过该视图增删方向。
+     *
+     * @return 当前房间全部出口方向组成的只读集合
+     */
+    public Set<String> getExitDirections()
+    {
+        // 只读包装避免界面等调用方绕过 setExit 直接修改出口表
+        return Collections.unmodifiableSet(exits.keySet());
+    }
+}

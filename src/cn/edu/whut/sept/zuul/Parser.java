@@ -8,27 +8,28 @@ import java.util.Scanner;
  * <p>解析器取输入行的前两个词：第一个词作为命令词，第二个词作为附加参数，
  * 其余词被忽略。第一个词必须属于 {@link CommandWords} 维护的合法命令，
  * 否则生成未知命令。
- * 除了解析游戏命令，本类还通过 {@link #readLine()} 为传送选择等交互提供原始输入。
+ * 除了解析游戏命令，本类还通过 {@link #readLine()} 为控制台主循环、传送选择等交互
+ * 提供原始输入；已有文本也可以通过静态方法 {@link #parseCommand(String)} 解析。
  *
  * @see Command
  * @see CommandWords
  */
 public class Parser
 {
-    /** 用于校验命令词的合法命令集合。 */
-    private CommandWords commands;
+    /** 用于校验和展示合法命令词的共享集合。 */
+    private static final CommandWords COMMAND_WORDS = new CommandWords();
 
     /** 绑定标准输入、用于逐行读取用户输入的扫描器。 */
-    private Scanner reader;
+    private final Scanner reader;
 
     /**
-     * 创建解析器，并初始化命令词集合与标准输入扫描器。
+     * 创建解析器，并初始化标准输入扫描器。
+     *
+     * <p>合法命令由共享的 {@link CommandWords} 实例维护，本实例只保存输入读取状态。
      */
     public Parser()
     {
-        // 初始化合法命令集合
-        commands = new CommandWords();
-        // 将扫描器绑定到标准输入，供 getCommand() 读取用户输入
+        // 将扫描器绑定到标准输入，供 getCommand() 和 readLine() 读取用户输入
         reader = new Scanner(System.in);
     }
 
@@ -43,28 +44,41 @@ public class Parser
      */
     public Command getCommand()
     {
-        String inputLine;
-        String word1 = null;
-        String word2 = null;
-
         // 输出提示符且不换行，等待用户在同一行输入命令
         System.out.print("> ");
 
-        // 从标准输入读取一整行文本
-        inputLine = reader.nextLine();
+        // 读取一整行文本，并复用不依赖标准输入的解析逻辑
+        return parseCommand(readLine());
+    }
 
-        // 使用临时扫描器将输入行按空白拆分为词
-        Scanner tokenizer = new Scanner(inputLine);
-        if(tokenizer.hasNext()) {
-            // 取第一个词作为命令词候选
-            word1 = tokenizer.next();   
-            if(tokenizer.hasNext()) {
-                // 第二个词存在时，将其作为可选的附加参数
-                word2 = tokenizer.next();
+    /**
+     * 解析一行已有的输入文本并生成命令对象，不读取标准输入，也不输出提示符。
+     *
+     * <p>输入按空白拆分为词：第一个词作为命令词，必须属于 {@link CommandWords}；
+     * 第二个词作为可选的附加参数，后续词被忽略。空行或无法识别的命令词
+     * 生成命令词为 {@code null} 的未知命令。
+     *
+     * @param inputLine 待解析的输入行；为 {@code null} 时视为空行
+     * @return 解析得到的命令；无法识别命令词时返回未知命令
+     */
+    public static Command parseCommand(String inputLine)
+    {
+        String word1 = null;
+        String word2 = null;
+
+        // 使用临时扫描器将输入行按空白拆分为词；null 输入按空行处理
+        try (Scanner tokenizer = new Scanner(inputLine == null ? "" : inputLine)) {
+            if (tokenizer.hasNext()) {
+                // 取第一个词作为命令词候选
+                word1 = tokenizer.next();
+                if (tokenizer.hasNext()) {
+                    // 第二个词存在时，将其作为可选的附加参数
+                    word2 = tokenizer.next();
+                }
             }
         }
 
-        if(commands.isCommand(word1)) {
+        if (COMMAND_WORDS.isCommand(word1)) {
             // 第一个词合法：用命令词和可选参数构造可识别的命令
             return new Command(word1, word2);
         }
@@ -75,7 +89,7 @@ public class Parser
     }
 
     /**
-     * 读取用户输入的下一行原始文本，供传送选择等额外交互流程使用。
+     * 读取用户输入的下一行原始文本，供控制台主循环和传送选择等交互使用。
      *
      * <p>该方法不输出提示符，也不拆分或校验命令词，返回内容可能为空行。
      *
@@ -93,6 +107,6 @@ public class Parser
     public void showCommands()
     {
         // 委托给命令词集合输出，使帮助信息与合法性校验使用同一份命令列表
-        commands.showAll();
+        COMMAND_WORDS.showAll();
     }
 }

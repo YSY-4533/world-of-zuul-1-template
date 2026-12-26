@@ -46,15 +46,28 @@ public class CommandWords
     }
 
     /**
-     * 向标准输出打印全部合法命令词，命令之间以空格分隔。
+     * 返回全部合法命令词组成的单行文本，命令之间以两个空格分隔。
+     *
+     * <p>返回文本末尾保留两个空格，便于调用方直接按原有控制台格式在其后换行。
+     *
+     * @return 按合法命令声明顺序排列的命令列表文本
+     */
+    public String getCommandList()
+    {
+        StringBuilder result = new StringBuilder();
+        // 逐个追加合法命令，每个命令后附两个空格作为分隔
+        for (String command : validCommands) {
+            result.append(command).append("  ");
+        }
+        return result.toString();
+    }
+
+    /**
+     * 向标准输出打印全部合法命令词，命令之间以两个空格分隔。
      */
     public void showAll()
     {
-        // 逐个输出合法命令，每个命令后附两个空格作为分隔
-        for(String command: validCommands) {
-            System.out.print(command + "  ");
-        }
-        // 输出完全部命令后换行
-        System.out.println();
+        // 复用命令列表文本，使控制台输出与图形界面的帮助内容保持一致
+        System.out.println(getCommandList());
     }
 }

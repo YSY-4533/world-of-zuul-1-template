@@ -21,6 +21,9 @@ public class Game
     /** 玩家当前所在的房间，初始位置为地图入口 {@code outside}。 */
     private Room currentRoom;
 
+    /** 玩家上一次成功移动前所在的房间；没有可回退的房间时为 {@code null}。 */
+    private Room previousRoom;
+
     /**
      * 创建游戏并初始化房间地图与命令解析器。
      */
@@ -137,6 +140,11 @@ public class Game
                 goRoom(command);
                 break;
             }
+            case "back":{
+                // 返回上一次成功移动前所在的房间（基础版只支持回退一步）
+                goBack(command);
+                break;
+            }
             case "quit":{
                 // quit 返回 true 表示请求结束游戏
                 wantToQuit = quit(command);
@@ -203,10 +211,40 @@ public class Game
             System.out.println("There is no door!");
         }
         else {
-            // 找到出口：先更新玩家位置，再输出新房间的描述
+            // 找到出口：先记录移动前的房间，再更新玩家位置并输出新房间的描述
+            previousRoom = currentRoom;
             currentRoom = nextRoom;
             System.out.println(currentRoom.getLongDescription());
         }
+    }
+
+    /**
+     * 处理 {@code back} 命令，把玩家带回上一次成功移动前所在的房间。
+     *
+     * <p>基础版只记录一步：回退成功后清除记录，不能继续逐层回退。
+     * 无附加参数且存在可用记录时，恢复当前房间并显示其描述和出口；
+     * 否则给出提示且玩家位置不变。
+     *
+     * @param command 待处理的 {@code back} 命令
+     */
+    private void goBack(Command command)
+    {
+        // back 后不应带有参数；若有附加词则按无效请求处理，保留原有回退记录
+        if (command.hasSecondWord()) {
+            System.out.println("Back what?");
+            return;
+        }
+
+        // 从未成功移动或已使用过回退时，不存在可返回的上一个房间
+        if (previousRoom == null) {
+            System.out.println("There is no room to go back to.");
+            return;
+        }
+
+        // 恢复移动前所在的房间，并清除记录，限定为基础版的单步回退
+        currentRoom = previousRoom;
+        previousRoom = null;
+        System.out.println(currentRoom.getLongDescription());
     }
 
     /**

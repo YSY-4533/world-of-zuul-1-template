@@ -3,7 +3,7 @@ package cn.edu.whut.sept.zuul;
 /**
  * 维护并校验游戏支持的合法命令词。
  *
- * <p>当前合法命令为 {@code go}、{@code quit} 和 {@code help}。
+ * <p>当前合法命令为 {@code go}、{@code quit}、{@code help} 和 {@code back}。
  * 解析器使用本类判断输入的第一个词能否作为 {@link Command} 的命令词，
  * 帮助功能则通过本类输出完整的命令列表。
  *
@@ -14,7 +14,7 @@ public class CommandWords
 {
     /** 游戏支持的全部合法命令词。 */
     private static final String[] validCommands = {
-            "go", "quit", "help"
+            "go", "quit", "help", "back"
     };
 
     /**

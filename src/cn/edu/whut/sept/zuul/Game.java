@@ -126,18 +126,35 @@ public class Game
 
         // 取出已识别的命令词，按命令分派到对应的处理逻辑
         String commandWord = command.getCommandWord();
-        if (commandWord.equals("help")) {
+        switch (commandWord){
+            case "help":{
+                // 打印帮助信息和命令列表
+                printHelp();
+                break;
+            }
+            case "go":{
+                // 尝试沿命令中的方向移动到相邻房间
+                goRoom(command);
+                break;
+            }
+            case "quit":{
+                // quit 返回 true 表示请求结束游戏
+                wantToQuit = quit(command);
+                break;
+            }
+        }
+        //if (commandWord.equals("help")) {
             // 打印帮助信息和命令列表
-            printHelp();
-        }
-        else if (commandWord.equals("go")) {
+        //    printHelp();
+        //}
+        // else if (commandWord.equals("go")) {
             // 尝试沿命令中的方向移动到相邻房间
-            goRoom(command);
-        }
-        else if (commandWord.equals("quit")) {
+        //    goRoom(command);
+        //}
+        //else if (commandWord.equals("quit")) {
             // quit 返回 true 表示请求结束游戏
-            wantToQuit = quit(command);
-        }
+        //    wantToQuit = quit(command);
+        //}
         // 其他命令词不会到达此处：解析器只保留合法命令词
         // 返回是否应结束主循环
         return wantToQuit;
